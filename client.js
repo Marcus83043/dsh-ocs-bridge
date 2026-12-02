@@ -129,6 +129,9 @@ window.__ModuleLoader__.load({
           const [busy, setBusy] = React.useState('')
           const [baseInput, setBaseInput] = React.useState(readBase())
           const [stats, setStats] = React.useState(null)
+          const [update, setUpdate] = React.useState({ current: '', latest: '', hasUpdate: false, checked: false, error: '' })
+          const [configJson, setConfigJson] = React.useState('')
+          const [configFile, setConfigFile] = React.useState('')
 
           const loadStats = React.useCallback(async (force) => {
             try {
@@ -141,13 +144,25 @@ window.__ModuleLoader__.load({
             const data = await call(readBase(), '/config')
             setCfg(data.config)
             setInfo(data)
+            setUpdate((previous) => ({ ...previous, current: data.version || previous.current }))
             return data
+          }, [])
+
+          const loadConfigJson = React.useCallback(async () => {
+            try {
+              const data = await call(readBase(), '/config/json')
+              setConfigJson(data.json || '')
+              setConfigFile(data.settingsFile || '')
+            } catch (error) {
+              setConfigJson(`读取失败：${error.message}`)
+            }
           }, [])
 
           React.useEffect(() => {
             refresh().catch((error) => setStatus(`无法连接答题服务：${error.message}`))
             loadStats(false)
-          }, [refresh, loadStats])
+            loadConfigJson()
+          }, [refresh, loadStats, loadConfigJson])
 
           async function save(patch, note) {
             setBusy('save')
@@ -171,6 +186,59 @@ window.__ModuleLoader__.load({
               setStatus(`保存失败：${error.message}`)
             } finally {
               setBusy('')
+            }
+          }
+
+          async function checkUpdate() {
+            setBusy('check-update')
+            try {
+              const data = await call(readBase(), '/update/check?force=1')
+              setUpdate({
+                current: data.current || update.current,
+                latest: data.latest || '',
+                hasUpdate: Boolean(data.hasUpdate),
+                checked: true,
+                error: data.error || '',
+              })
+              if (data.error) setStatus(`检查更新失败：${data.error}`)
+              else if (data.hasUpdate) setStatus(`发现新版本 ${data.latest}`)
+              else setStatus(`已是最新版本 ${data.current}`)
+            } catch (error) {
+              setStatus(`检查更新失败：${error.message}`)
+            } finally {
+              setBusy('')
+            }
+          }
+
+          async function applyUpdate() {
+            if (!update.hasUpdate) return
+            if (typeof window.confirm === 'function' && !window.confirm(`升级到 ${update.latest} 吗？升级后 DSH 会重新加载插件。`)) return
+            setBusy('apply-update')
+            try {
+              const data = await call(readBase(), '/update/apply', { version: update.latest })
+              if (data.ok) {
+                setStatus(`已升级到 ${data.to}，刷新页面后生效`)
+                setUpdate((previous) => ({ ...previous, current: data.to, latest: data.to, hasUpdate: false }))
+              } else {
+                setStatus(`升级失败：${data.message || '未知错误'}`)
+              }
+            } catch (error) {
+              setStatus(`升级失败：${error.message}`)
+            } finally {
+              setBusy('')
+            }
+          }
+
+          async function copyConfigJson() {
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(configJson)
+              } else {
+                throw new Error('浏览器不支持剪贴板')
+              }
+              setStatus('配置 JSON 已复制到剪贴板')
+            } catch (error) {
+              setStatus(`复制失败：${error.message}（可以手动全选文本框内容）`)
             }
           }
 
@@ -272,8 +340,22 @@ window.__ModuleLoader__.load({
             )
 
           return h('div', null,
-            h('div', { style: { fontSize: 16, fontWeight: 600, marginBottom: 4 } }, 'OCS 答题桥'),
+            h('div', { style: { fontSize: 16, fontWeight: 600, marginBottom: 4 } }, `OCS 答题桥${update.current ? ` v${update.current}` : ''}`),
             h('div', { style: hint }, 'OCS 网课助手把题目发到本机接口，插件先用当前配置的模型作答，并把见过的题存进题库；下次同类题目直接查题库，不再消耗 token。'),
+
+            h(Section, { title: '版本与更新', subtitle: '从 npm 检查 dsh-ocs-bridge 的新版本，并可以直接在这里升级。' },
+              statText('当前版本', update.current ? `v${update.current}` : '读取中…', ''),
+              statText('最新版本', update.latest ? `v${update.latest}` : (update.checked ? '未知' : '还没检查'), update.hasUpdate ? '有新版本可升级' : (update.checked && update.latest ? '已是最新' : '')),
+              h(Row, null,
+                h('button', { style: button, disabled: busy !== '', onClick: checkUpdate }, busy === 'check-update' ? '检查中…' : '检查更新'),
+                h('button', {
+                  style: { ...button, opacity: update.hasUpdate ? 1 : 0.5, cursor: update.hasUpdate ? 'pointer' : 'not-allowed' },
+                  disabled: busy !== '' || !update.hasUpdate,
+                  onClick: applyUpdate,
+                }, busy === 'apply-update' ? '升级中…' : '一键升级'),
+              ),
+              update.error ? h('div', { style: { fontSize: 12, opacity: 0.7, color: 'red' } }, `检查失败：${update.error}`) : null,
+            ),
 
             h(Section, { title: '用量与余额', subtitle: '数字来自本插件自己的统计；花费由已安装的 cost-meter 计价。' },
               statText('账户余额', wallet ? money(Number(wallet.balance)) : '读取中…', wallet ? `（${wallet.currency}）` : ''),
@@ -383,6 +465,28 @@ window.__ModuleLoader__.load({
                   onChange: (event) => setCfg({ ...cfg, token: event.target.value }),
                   onBlur: () => save({ token: cfg.token }, '口令已保存'),
                 }),
+              ),
+            ),
+
+            h(Section, { title: '当前配置', subtitle: configFile ? `保存在 ${configFile}（只读）` : '下面是把当前生效的全部配置拼成的 JSON（只读）。' },
+              h('textarea', {
+                readOnly: true,
+                spellCheck: false,
+                value: configJson,
+                style: {
+                  ...input,
+                  width: '100%',
+                  minHeight: 180,
+                  resize: 'vertical',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                  boxSizing: 'border-box',
+                },
+              }),
+              h(Row, null,
+                h('button', { style: button, onClick: copyConfigJson }, '一键复制'),
+                h('span', { style: { fontSize: 12, opacity: 0.7 } }, '口令以 ******** 显示，复制出去不会泄露。'),
               ),
             ),
 

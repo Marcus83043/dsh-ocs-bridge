@@ -8,7 +8,9 @@
  *
  * Companion pieces:
  * - `client.js` registers a Settings page (设置 → OCS 答题桥) that edits the
- *   fields below through this server's `/config` route.
+ *   fields below through this server's `/config` route, shows the effective
+ *   config as JSON (`/config/json`), and checks or installs updates through
+ *   `/update/check` and `/update/apply`.
  * - Solved questions can be appended to a dedicated DSH conversation so the
  *   history is visible in the workspace sidebar.
  */
@@ -69,6 +71,20 @@ const TYPE_LABEL = {
 }
 
 const BANK_FILE_NAME = 'ocs-dsh-bank.jsonl'
+
+const PACKAGE_NAME = 'dsh-ocs-bridge'
+const REGISTRY_LATEST_URL = `https://registry.npmjs.org/${PACKAGE_NAME}/latest`
+
+function packageVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+    return typeof pkg.version === 'string' && pkg.version ? pkg.version : '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
+const VERSION = packageVersion()
 
 function stateDir(ctx) {
   try {
@@ -186,7 +202,7 @@ export function apply(ctx, rawConfig = {}) {
     if (!account || typeof account.getBalance !== 'function') return undefined
     try {
       const client = {
-        version: '1.4.1',
+        version: VERSION,
         locale: 'zh-CN',
         timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
       }
@@ -848,6 +864,47 @@ export function apply(ctx, rawConfig = {}) {
     return undefined
   }
 
+  // ------------------------------------------------------------------ update
+
+  const updateCheck = { at: 0, value: undefined }
+
+  function compareVersion(left, right) {
+    const parse = (text) => String(text || '').replace(/^v/, '').split('-')[0].split('.').map((part) => Number(part) || 0)
+    const a = parse(left)
+    const b = parse(right)
+    for (let index = 0; index < 3; index += 1) {
+      const diff = (a[index] || 0) - (b[index] || 0)
+      if (diff !== 0) return diff
+    }
+    return 0
+  }
+
+  async function latestPublished(force = false) {
+    const now = Date.now()
+    if (!force && updateCheck.value && now - updateCheck.at < 60_000) return updateCheck.value
+    const value = { version: '', error: '' }
+    try {
+      const response = await fetch(REGISTRY_LATEST_URL, { headers: { accept: 'application/json' } })
+      if (!response.ok) throw new Error(`registry HTTP ${response.status}`)
+      const body = await response.json()
+      value.version = typeof body.version === 'string' ? body.version : ''
+    } catch (error) {
+      value.error = error && error.message ? error.message : String(error)
+    }
+    updateCheck.at = now
+    updateCheck.value = value
+    return value
+  }
+
+  function pluginManager() {
+    try {
+      const manager = ctx.get('pluginManager')
+      return manager && typeof manager.updateBundle === 'function' ? manager : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   // ----------------------------------------------------------------- server
 
   function sendJson(res, status, payload) {
@@ -946,6 +1003,7 @@ export function apply(ctx, rawConfig = {}) {
     if (url.pathname === '/health') {
       return sendJson(res, 200, {
         ok: true,
+        version: VERSION,
         provider: config.provider,
         model: config.model,
         cached: cache.size,
@@ -954,10 +1012,75 @@ export function apply(ctx, rawConfig = {}) {
       })
     }
 
+    if (url.pathname === '/version') {
+      return sendJson(res, 200, { ok: true, name: PACKAGE_NAME, version: VERSION })
+    }
+
+    if (url.pathname === '/update/check') {
+      const force = url.searchParams.get('force') === '1' || Boolean(body && body.force)
+      const published = await latestPublished(force)
+      const latest = published.version
+      return sendJson(res, 200, {
+        ok: true,
+        current: VERSION,
+        latest,
+        hasUpdate: Boolean(latest) && compareVersion(latest, VERSION) > 0,
+        error: published.error,
+        canUpgrade: Boolean(pluginManager()),
+      })
+    }
+
+    if (url.pathname === '/update/apply' && req.method === 'POST') {
+      const wanted = String(body.version || '').trim()
+      const published = await latestPublished(false)
+      const target = wanted || published.version
+      if (!/^\d+\.\d+\.\d+/.test(target)) {
+        return sendJson(res, 200, { ok: false, message: '没有可用的新版本号' })
+      }
+      const manager = pluginManager()
+      if (!manager) {
+        return sendJson(res, 200, { ok: false, message: '当前 DSH 没有暴露 pluginManager，无法一键升级' })
+      }
+      try {
+        const result = await manager.updateBundle(PACKAGE_NAME, target)
+        const outcome = result && result.result ? result.result : {}
+        const failed = outcome.application === 'failed' || outcome.application === 'cancelled'
+        const detail = outcome.error
+          ? outcome.error.diagnostic || outcome.error.message || outcome.error.code || ''
+          : ''
+        log('update:', target, failed ? 'failed' : 'applied', detail)
+        return sendJson(res, 200, {
+          ok: !failed,
+          from: result ? result.from : VERSION,
+          to: result ? result.to : target,
+          step: result ? result.step : '',
+          application: outcome.application,
+          changed: Boolean(outcome.changed),
+          message: failed ? String(detail || '升级失败') : `已升级到 ${target}`,
+        })
+      } catch (error) {
+        const message = error && error.message ? error.message : String(error)
+        log('update error:', message)
+        return sendJson(res, 200, { ok: false, message })
+      }
+    }
+
+    if (url.pathname === '/config/json' && req.method === 'GET') {
+      const view = { ...publicConfig() }
+      if (view.token) view.token = '********'
+      return sendJson(res, 200, {
+        ok: true,
+        version: VERSION,
+        settingsFile,
+        json: JSON.stringify(view, null, 2),
+      })
+    }
+
     if (url.pathname === '/config') {
       if (req.method === 'GET') {
         return sendJson(res, 200, {
           ok: true,
+          version: VERSION,
           config: publicConfig(),
           settingsFile,
           bank: { enabled: config.bankEnabled, file: bankFile, count: bank.size },
