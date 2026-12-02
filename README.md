@@ -7,12 +7,14 @@
 
 ## 快速开始
 
-1. 下载本仓库（`Code → Download ZIP`），解压到一个不会被清理的目录，例如 `C:\Users\<你>\Documents\dsh-ocs-bridge`。
-2. 在 DSH 里新开对话，说：
-   > 用 plugin_manager 的 install_bundle，target 传 `C:\Users\<你>\Documents\dsh-ocs-bridge`
-3. 授权后**刷新 DSH 页面**，`设置` 左侧出现 **OCS 答题桥** 即为成功。
+1. 点 DSH **左侧栏的「插件」** → **「添加插件」**。
+2. 输入 `dsh-ocs-bridge`，点 **安装**。
+3. 装完**刷新 DSH 页面**，`设置` 左侧出现 **OCS 答题桥** 即为成功。
 4. 把 [ocs-题库配置.json](./ocs-题库配置.json) 里的配置粘贴进 OCS 的「题库配置」。
 5. 浏览器打开 <http://127.0.0.1:38471/health> 看到 `ok:true` 就能用了。
+
+> 不走插件市场也行：`添加插件` 支持 **Git 仓库** 和 **本地目录**，填 `github:Marcus83043/dsh-ocs-bridge`，
+> 或下载 [Release](https://github.com/Marcus83043/dsh-ocs-bridge/releases) 里的 zip 解压后填那个目录路径。
 
 细节、排错、卸载见 [INSTALL.md](./INSTALL.md)。
 

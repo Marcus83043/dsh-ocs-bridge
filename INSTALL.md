@@ -13,23 +13,29 @@
 | OCS 网课助手脚本 | 装在超星/学习通页面上的那个油猴脚本（v5.x） |
 | dsh-cost-meter（可选） | 想在设置页看到「花了多少钱」就装它；不装也能看到 token 数 |
 
-## 安装（两条路，选一条）
+## 安装（首选插件市场）
 
-### 1. 让 agent 装（推荐）
+### 1. 插件市场（推荐）
 
-1. 把整个 `dsh-ocs-bridge` 文件夹放到一个**不会被清理**的目录，例如
-   `C:\Users\<你>\Documents\dsh-ocs-bridge`（安装是目录软链接，删了源目录插件就坏了）。
-2. 在 DSH 里新开一个对话，对它说：
+1. 点 DSH **左侧栏的「插件」** → **「添加插件」**。
+2. 输入 `dsh-ocs-bridge`，点 **安装**。
+3. **刷新 DSH 页面**，打开 `设置`，左侧列表最下面应该出现 **OCS 答题桥**。
 
-   > 用 plugin_manager 的 install_bundle，target 传 `C:\Users\<你>\Documents\dsh-ocs-bridge` 这个绝对路径。
+### 2. 从 Git 仓库或本地目录装
 
-3. 出现授权提示时允许（装插件会改 profile）。
-4. **刷新 DSH 页面**，打开 `设置`，左侧列表最下面应该出现 **OCS 答题桥**。
+「添加插件」也支持 Git 仓库和本地目录，二选一：
 
-### 2. 自己手动装
+- Git 仓库：填 `github:Marcus83043/dsh-ocs-bridge`（或 `https://github.com/Marcus83043/dsh-ocs-bridge`）。
+- 本地目录：下载 [Release](https://github.com/Marcus83043/dsh-ocs-bridge/releases) 里的 zip，解压到一个**不会被清理**的目录，
+  然后填该目录的绝对路径，例如 `C:\Users\<你>\Documents\dsh-ocs-bridge`（本地目录安装是软链接，删了源目录插件就坏了）。
 
-在 `设置 → 插件管理` 里找「安装本地插件 / 选择目录」入口（不同版本的入口名字可能略有差别），
-选到这个文件夹即可。装完同样刷新页面。
+### 3. 让 agent 装
+
+在 DSH 里新开对话，说：
+
+> 用 plugin_manager 的 install_bundle，target 传 `github:Marcus83043/dsh-ocs-bridge`（或本地目录绝对路径）。
+
+出现授权提示时允许，装完刷新页面。
 
 ## 装完自检
 
