@@ -186,7 +186,7 @@ export function apply(ctx, rawConfig = {}) {
     if (!account || typeof account.getBalance !== 'function') return undefined
     try {
       const client = {
-        version: '1.3.0',
+        version: '1.4.1',
         locale: 'zh-CN',
         timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
       }

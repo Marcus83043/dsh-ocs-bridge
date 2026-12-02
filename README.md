@@ -10,7 +10,7 @@
 1. 点 DSH **左侧栏的「插件」** → **「添加插件」**。
 2. 输入 `dsh-ocs-bridge`，点 **安装**。
 3. 装完**刷新 DSH 页面**，`设置` 左侧出现 **OCS 答题桥** 即为成功。
-4. 把 [ocs-题库配置.json](./ocs-题库配置.json) 里的配置粘贴进 OCS 的「题库配置」。
+4. 把下文 [OCS 题库配置](#ocs-题库配置) 那段 JSON 粘贴进 OCS 的「题库配置」。
 5. 浏览器打开 <http://127.0.0.1:38471/health> 看到 `ok:true` 就能用了。
 
 > 不走插件市场也行：`添加插件` 支持 **Git 仓库** 和 **本地目录**，填 `github:Marcus83043/dsh-ocs-bridge`，
@@ -30,19 +30,14 @@
 
 - **判断题答了还选不中？** OCS 是拿答案和选项文本做比对的（`judgement.ts` 里写死「对/错/正确/错误/√/×/true/false」），所以插件返回的是选项原文，不是 A/B。
 - **请求报错 / 没有响应？** 多半是 DSH 没开，或端口被占（改端口后记得同步改 OCS 里的 url）。
-- **OCS 里显示「题库答案错误」？** 到设置页打开 `debug`，看返回的 `trace`，或先清掉那道题的缓存重问。
+- **OCS 里显示「题库答案错误」？** 请求里加 `"debug": true` 再问一次，响应里的 `raw` 是模型原文、`trace` 是解析过程；也可以先清掉那道题的缓存重问。
 - **不想花 token？** 设置页把「优先查题库」开着，别人分享的 `ocs-dsh-bank.jsonl` 也能直接导入。
-
-## 许可证
-
-MIT，见 [LICENSE](./LICENSE)。
-
 
 ## 设置界面
 
 装好后打开 DSH `设置`，侧栏里会有 **OCS 答题桥** 一页，可以看和改：
 
-- 用量与余额：账户余额（CNY）、今日/累计答题次数与 token、本记录对话的累计花费（由 cost-meter 计价）
+- 用量与余额：账户余额（CNY）、今日/累计答题次数与 token、本记录对话的累计花费（花钱部分需要装 `dsh-cost-meter`，没装也能看 token）
 - 题库：是否优先查题库、是否把 AI 答案存进题库、题库目录（用系统目录选择器挑）、**导入（选文件）/ 导出（选目录）/ 清空**
 - 解题记录：开关、对话名称、记录目录（用系统目录选择器挑）
 - 服务：端口、访问口令
@@ -95,7 +90,8 @@ MIT，见 [LICENSE](./LICENSE)。
 | `port` | `38471` | 端口 |
 | `token` | 空 | 设了以后 OCS 请求必须带同值 `token` |
 | `bankEnabled` | `true` | 优先查题库 |
-| `bankDir` | 空 | 题库目录，空 = 当前工作区；文件名固定 `ocs-dsh-bank.jsonl` |
+| `bankDir` | 空 | 题库目录，空 = 最近使用的那个工作区 |
+| `bankFile` | 空 | 直接指定题库文件路径；留空则用 `<bankDir>/ocs-dsh-bank.jsonl` |
 | `bankSave` | `true` | 把 AI 答案写进题库 |
 | `recordEnabled` | `true` | 追加解题记录 |
 | `recordSessionName` | `OCS 解题记录` | 记录对话的名字 |
@@ -142,3 +138,7 @@ POST JSON 除 `title` / `options` / `type` 外还可带：
 | `token` | 配置里设了 `token` 时必填 |
 
 请求体请用 UTF-8 发送（`content-type: application/json; charset=utf-8`），否则中文会变成问号，模型只能瞎猜。
+
+## 许可证
+
+MIT，见 [LICENSE](./LICENSE)。
