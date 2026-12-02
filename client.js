@@ -131,7 +131,6 @@ window.__ModuleLoader__.load({
           const [stats, setStats] = React.useState(null)
           const [update, setUpdate] = React.useState({ current: '', latest: '', hasUpdate: false, checked: false, error: '' })
           const [configJson, setConfigJson] = React.useState('')
-          const [configFile, setConfigFile] = React.useState('')
 
           const loadStats = React.useCallback(async (force) => {
             try {
@@ -150,9 +149,8 @@ window.__ModuleLoader__.load({
 
           const loadConfigJson = React.useCallback(async () => {
             try {
-              const data = await call(readBase(), '/config/json')
+              const data = await call(readBase(), '/ocs/config')
               setConfigJson(data.json || '')
-              setConfigFile(data.settingsFile || '')
             } catch (error) {
               setConfigJson(`读取失败：${error.message}`)
             }
@@ -182,6 +180,7 @@ window.__ModuleLoader__.load({
               }
               await refresh()
               await loadStats(false)
+              await loadConfigJson()
             } catch (error) {
               setStatus(`保存失败：${error.message}`)
             } finally {
@@ -343,6 +342,28 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 16, fontWeight: 600, marginBottom: 4 } }, `OCS 答题桥${update.current ? ` v${update.current}` : ''}`),
             h('div', { style: hint }, 'OCS 网课助手把题目发到本机接口，插件先用当前配置的模型作答，并把见过的题存进题库；下次同类题目直接查题库，不再消耗 token。'),
 
+            h(Section, { title: 'OCS 题库配置', subtitle: '把下面这段整段粘进 OCS 网课助手 v5.x 插件版的「题库配置」；端口或口令一改，这里会跟着变。' },
+              h('textarea', {
+                readOnly: true,
+                spellCheck: false,
+                value: configJson,
+                style: {
+                  ...input,
+                  width: '100%',
+                  minHeight: 180,
+                  resize: 'vertical',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                  boxSizing: 'border-box',
+                },
+              }),
+              h(Row, null,
+                h('button', { style: button, onClick: copyConfigJson }, '一键复制'),
+                h('span', { style: { fontSize: 12, opacity: 0.7 } }, '口令会原样写进配置里（OCS 需要带着它请求）。'),
+              ),
+            ),
+
             h(Section, { title: '版本与更新', subtitle: '从 npm 检查 dsh-ocs-bridge 的新版本，并可以直接在这里升级。' },
               statText('当前版本', update.current ? `v${update.current}` : '读取中…', ''),
               statText('最新版本', update.latest ? `v${update.latest}` : (update.checked ? '未知' : '还没检查'), update.hasUpdate ? '有新版本可升级' : (update.checked && update.latest ? '已是最新' : '')),
@@ -465,28 +486,6 @@ window.__ModuleLoader__.load({
                   onChange: (event) => setCfg({ ...cfg, token: event.target.value }),
                   onBlur: () => save({ token: cfg.token }, '口令已保存'),
                 }),
-              ),
-            ),
-
-            h(Section, { title: '当前配置', subtitle: configFile ? `保存在 ${configFile}（只读）` : '下面是把当前生效的全部配置拼成的 JSON（只读）。' },
-              h('textarea', {
-                readOnly: true,
-                spellCheck: false,
-                value: configJson,
-                style: {
-                  ...input,
-                  width: '100%',
-                  minHeight: 180,
-                  resize: 'vertical',
-                  fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
-                  fontSize: 12,
-                  lineHeight: 1.5,
-                  boxSizing: 'border-box',
-                },
-              }),
-              h(Row, null,
-                h('button', { style: button, onClick: copyConfigJson }, '一键复制'),
-                h('span', { style: { fontSize: 12, opacity: 0.7 } }, '口令以 ******** 显示，复制出去不会泄露。'),
               ),
             ),
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-ocs-bridge",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Local HTTP bridge that lets OCS 网课助手 ask questions to the DSH LLM service.",
   "type": "module",
   "license": "MIT",

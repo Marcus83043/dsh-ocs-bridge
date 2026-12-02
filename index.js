@@ -8,9 +8,9 @@
  *
  * Companion pieces:
  * - `client.js` registers a Settings page (设置 → OCS 答题桥) that edits the
- *   fields below through this server's `/config` route, shows the effective
- *   config as JSON (`/config/json`), and checks or installs updates through
- *   `/update/check` and `/update/apply`.
+ *   fields below through this server's `/config` route, shows the ready-to-paste
+ *   OCS question-bank config JSON (`/ocs/config`), and checks or installs
+ *   updates through `/update/check` and `/update/apply`.
  * - Solved questions can be appended to a dedicated DSH conversation so the
  *   history is visible in the workspace sidebar.
  */
@@ -937,6 +937,32 @@ export function apply(ctx, rawConfig = {}) {
     })
   }
 
+  // 生成可以直接粘贴进 OCS「题库配置」的 JSON 数组，跟着当前端口/口令实时变。
+  function ocsConfigJson() {
+    const wildcard = config.host === '0.0.0.0' || config.host === '::' || config.host === ''
+    const host = wildcard ? '127.0.0.1' : config.host
+    const base = `http://${host}:${config.port}`
+    const data = { title: '${title}', options: '${options}', type: '${type}' }
+    if (config.token) data.token = config.token
+    return JSON.stringify(
+      [
+        {
+          name: 'DSH 本机模型',
+          homepage: base,
+          url: `${base}/tiku`,
+          method: 'post',
+          contentType: 'json',
+          type: 'GM_xmlhttpRequest',
+          data,
+          handler:
+            'return (res) => (res && res.code === 0 && res.data) ? [undefined, res.data.answer] : undefined',
+        },
+      ],
+      null,
+      2,
+    )
+  }
+
   function publicConfig() {
     return {
       host: config.host,
@@ -1065,14 +1091,12 @@ export function apply(ctx, rawConfig = {}) {
       }
     }
 
-    if (url.pathname === '/config/json' && req.method === 'GET') {
-      const view = { ...publicConfig() }
-      if (view.token) view.token = '********'
+    if (url.pathname === '/ocs/config' && req.method === 'GET') {
       return sendJson(res, 200, {
         ok: true,
         version: VERSION,
         settingsFile,
-        json: JSON.stringify(view, null, 2),
+        json: ocsConfigJson(),
       })
     }
 
