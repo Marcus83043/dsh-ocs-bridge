@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OCS answer bridge",
+    "description": "Runs a local answer endpoint that OCS 网课助手 can use as its question bank, answering through this profile's model."
+  }
+}

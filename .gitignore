@@ -1,0 +1,21 @@
+# 依赖与产物
+node_modules/
+*.tgz
+*.zip
+
+# 运行时数据（不要提交）
+ocs-dsh-bank.jsonl
+*.jsonl
+settings.json
+_banktest*/
+_bank*样例*
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 日志
+*.log

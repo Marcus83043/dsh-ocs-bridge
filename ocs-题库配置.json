@@ -1,0 +1,16 @@
+[
+  {
+    "name": "DSH 本机模型",
+    "homepage": "http://127.0.0.1:38471",
+    "url": "http://127.0.0.1:38471/tiku",
+    "method": "post",
+    "contentType": "json",
+    "type": "GM_xmlhttpRequest",
+    "data": {
+      "title": "${title}",
+      "options": "${options}",
+      "type": "${type}"
+    },
+    "handler": "return (res) => (res && res.code === 0 && res.data) ? [undefined, res.data.answer] : undefined"
+  }
+]

@@ -1,0 +1,18 @@
+# Local OCS bridge for DeepSeek Harness.
+# A patch replaces the whole `config` of a row, so keep every knob here.
+# Anything edited in 设置 → OCS 答题桥 is stored in that profile's
+# OCS 答题桥/settings.json and overrides these values.
+# Model, prompt, timeout and cache knobs are fixed defaults inside index.js.
+- insert:
+    - id: dsh-ocs-bridge
+      name: dsh-ocs-bridge
+      config:
+        host: 127.0.0.1
+        port: 38471
+        token: ''
+        bankEnabled: true
+        bankDir: ''
+        bankSave: true
+        recordEnabled: true
+        recordSessionName: OCS 解题记录
+        recordDir: ''
