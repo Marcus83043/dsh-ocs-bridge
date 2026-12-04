@@ -5,11 +5,20 @@
 
 > 一句话：**OCS 负责抓题，DSH 负责答题，插件在中间开个本地接口。**
 
+[![DSH 插件市场](https://img.shields.io/badge/DSH%20插件市场-已收录-2F6FEB)](https://awesome-dsh-plugin.com/p/Marcus83043/dsh-ocs-bridge/)
+[![npm](https://img.shields.io/npm/v/dsh-ocs-bridge)](https://www.npmjs.com/package/dsh-ocs-bridge)
+[![license](https://img.shields.io/github/license/Marcus83043/dsh-ocs-bridge)](./LICENSE)
+
+已收录于 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 插件市场：
+在 DSH 的 `插件 → 发现` 里搜 **`dsh-ocs-bridge`** 直接安装，详情页见
+<https://awesome-dsh-plugin.com/p/Marcus83043/dsh-ocs-bridge/>。
+
 ## 快速开始
 
 1. 先装好 **OCS 网课助手**（v5.x）。
-2. 点 DSH **左侧栏的「插件」** → **「添加插件」**。
-3. 输入 `dsh-ocs-bridge`，点 **安装**。
+2. 点 DSH **左侧栏的「插件」** → **「发现」**（插件市场），搜 `dsh-ocs-bridge`，点 **安装**。
+   搜不到时等半天（市场目录每天更新一次），或改用下面第 3 条的「添加插件」。
+3. 也可以在「插件 → 添加插件」里输入 `dsh-ocs-bridge`（从 npm 装），点 **安装**。
 4. 装完**刷新 DSH 页面**，`设置` 左侧出现 **OCS 答题桥** 即为成功。
 5. 把设置页 **OCS 题库配置** 里一键复制的那段 JSON（或下文 [OCS 题库配置](#ocs-题库配置) 那段）粘贴进 **OCS 网课助手 v5.x **的「题库配置」。
 6. 浏览器打开 <http://127.0.0.1:38471/health> 看到 `ok:true` 就能用了。
