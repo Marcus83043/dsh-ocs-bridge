@@ -13,6 +13,8 @@
 在 DSH 的 `插件 → 发现` 里搜 **`dsh-ocs-bridge`** 直接安装，详情页见
 <https://awesome-dsh-plugin.com/p/Marcus83043/dsh-ocs-bridge/>。
 
+兼容 DSH 0.2.x 与 0.3.x（`engines.dsh`：`>=0.2.0-rc.1 <0.4.0-0`）。
+
 ## 快速开始
 
 1. 先装好 **OCS 网课助手**（v5.x）。
@@ -141,7 +143,7 @@
 | GET | `/health` | 自检：模型、缓存条数、题库条数、记录会话、当前版本 |
 | GET | `/version` | 当前插件版本 |
 | GET | `/update/check` | 查 npm 上的最新版本（`?force=1` 跳过缓存），返回 `current` / `latest` / `hasUpdate` |
-| POST | `/update/apply` | 一键升级，body `{ "version": "1.4.3" }` 可省略（默认用最新版） |
+| POST | `/update/apply` | 一键升级，body `{ "version": "1.4.4" }` 可省略（默认用最新版） |
 | GET/POST | `/tiku`（或 `/`） | 答题接口 |
 | GET | `/config` | 读设置（含题库/记录状态、settings.json 路径） |
 | POST | `/config` | 改设置，body `{ "config": { ... } }` |
