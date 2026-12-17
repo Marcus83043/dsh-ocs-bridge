@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
     const BASE_KEY = 'dsh-ocs-bridge.base'
     const LEGACY_BASE_KEY = 'ocs-dsh-bridge.base'
     const DEFAULT_BASE = 'http://127.0.0.1:38471'
+    const CONTACT_EMAIL = '363924184+Marcus83043@users.noreply.github.com'
 
     function readBase() {
       try {
@@ -67,6 +68,29 @@ window.__ModuleLoader__.load({
       }
       if (!response.ok) throw new Error(data && data.msg ? data.msg : `HTTP ${response.status}`)
       return data
+    }
+
+    async function copyText(text) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text)
+          return
+        }
+      } catch {}
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.top = '-1000px'
+      document.body.appendChild(area)
+      area.select()
+      let ok = false
+      try {
+        ok = document.execCommand('copy')
+      } finally {
+        document.body.removeChild(area)
+      }
+      if (!ok) throw new Error('浏览器不支持剪贴板')
     }
 
     const box = {
@@ -131,12 +155,75 @@ window.__ModuleLoader__.load({
           const [stats, setStats] = React.useState(null)
           const [update, setUpdate] = React.useState({ current: '', latest: '', hasUpdate: false, checked: false, error: '' })
           const [configJson, setConfigJson] = React.useState('')
+          const [configError, setConfigError] = React.useState('')
+          const [notices, setNotices] = React.useState({})
+          const noticeTimers = React.useRef({})
+          const noticeSerial = React.useRef(0)
+
+          const dismissNotices = React.useCallback(() => {
+            Object.values(noticeTimers.current).forEach((timer) => clearTimeout(timer))
+            noticeTimers.current = {}
+            noticeSerial.current += 1
+            setNotices({})
+          }, [])
+
+          const notify = React.useCallback((slot, text, isError) => {
+            noticeSerial.current += 1
+            const seq = noticeSerial.current
+            // 同一时间只显示一条提示，新提示会替换旧提示。
+            Object.values(noticeTimers.current).forEach((timer) => clearTimeout(timer))
+            noticeTimers.current = {}
+            setNotices({ [slot]: { text, isError: Boolean(isError), seq } })
+            noticeTimers.current[slot] = setTimeout(() => {
+              setNotices((previous) => {
+                if (!previous[slot] || previous[slot].seq !== seq) return previous
+                return {}
+              })
+            }, isError ? 4000 : 1500)
+          }, [])
+
+          React.useEffect(() => () => {
+            Object.values(noticeTimers.current).forEach((timer) => clearTimeout(timer))
+          }, [])
+
+          function noticeLine(slot) {
+            const notice = notices[slot]
+            if (!notice) return null
+            return h('div', {
+              key: `${slot}-${notice.seq}`,
+              role: notice.isError ? 'alert' : 'status',
+              'aria-live': notice.isError ? 'assertive' : 'polite',
+              'aria-atomic': 'true',
+              ref: (element) => {
+                const reduceMotion = typeof window.matchMedia === 'function'
+                  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                if (element && typeof element.animate === 'function' && !reduceMotion) {
+                  element.animate(
+                    [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                    { duration: 180, easing: 'ease-out' },
+                  )
+                }
+              },
+              style: {
+                fontSize: 12,
+                lineHeight: 1.5,
+                marginTop: -4,
+                marginBottom: 8,
+                opacity: notice.isError ? 1 : 0.8,
+                color: notice.isError ? 'var(--dsw-alias-state-error-primary, #ef4444)' : 'inherit',
+                wordBreak: 'break-word',
+              },
+            }, notice.text)
+          }
 
           const loadStats = React.useCallback(async (force) => {
             try {
               const data = await call(readBase(), force ? '/stats?refresh=1' : '/stats')
               setStats(data)
-            } catch {}
+              return true
+            } catch {
+              return false
+            }
           }, [])
 
           const refresh = React.useCallback(async () => {
@@ -151,8 +238,10 @@ window.__ModuleLoader__.load({
             try {
               const data = await call(readBase(), '/ocs/config')
               setConfigJson(data.json || '')
+              setConfigError('')
             } catch (error) {
-              setConfigJson(`读取失败：${error.message}`)
+              setConfigJson('')
+              setConfigError(error.message)
             }
           }, [])
 
@@ -162,12 +251,21 @@ window.__ModuleLoader__.load({
             loadConfigJson()
           }, [refresh, loadStats, loadConfigJson])
 
-          async function save(patch, note) {
+          async function save(patch, note, slot) {
+            dismissNotices()
             setBusy('save')
             try {
               const data = await call(readBase(), '/config', { config: patch })
               setCfg(data.config)
-              setStatus(note || '已保存')
+              if (slot) notify(slot, note || '已保存')
+              else setStatus(note || '已保存')
+            } catch (error) {
+              if (slot) notify(slot, `保存失败：${error.message}`, true)
+              else setStatus(`保存失败：${error.message}`)
+              setBusy('')
+              return
+            }
+            try {
               if (patch.port !== undefined) {
                 // The server restarts on the new port; follow it so later calls work.
                 try {
@@ -181,14 +279,15 @@ window.__ModuleLoader__.load({
               await refresh()
               await loadStats(false)
               await loadConfigJson()
-            } catch (error) {
-              setStatus(`保存失败：${error.message}`)
+            } catch {
+              // 配置已经保存成功；这里只是刷新界面数据，失败时不能改写成“保存失败”。
             } finally {
               setBusy('')
             }
           }
 
           async function checkUpdate() {
+            dismissNotices()
             setBusy('check-update')
             try {
               const data = await call(readBase(), '/update/check?force=1')
@@ -199,86 +298,104 @@ window.__ModuleLoader__.load({
                 checked: true,
                 error: data.error || '',
               })
-              if (data.error) setStatus(`检查更新失败：${data.error}`)
-              else if (data.hasUpdate) setStatus(`发现新版本 ${data.latest}`)
-              else setStatus(`已是最新版本 ${data.current}`)
+              if (data.error) notify('update', `检查更新失败：${data.error}`, true)
+              else if (data.hasUpdate) notify('update', `发现新版本 ${data.latest}`)
+              else notify('update', `已是最新版本 ${data.current}`)
             } catch (error) {
-              setStatus(`检查更新失败：${error.message}`)
+              notify('update', `检查更新失败：${error.message}`, true)
             } finally {
               setBusy('')
             }
           }
 
           async function applyUpdate() {
+            dismissNotices()
             if (!update.hasUpdate) return
             if (typeof window.confirm === 'function' && !window.confirm(`升级到 ${update.latest} 吗？升级后 DSH 会重新加载插件。`)) return
             setBusy('apply-update')
             try {
               const data = await call(readBase(), '/update/apply', { version: update.latest })
               if (data.ok) {
-                setStatus(`已升级到 ${data.to}，刷新页面后生效`)
+                notify('update', `升级成功！已升级到 ${data.to}，刷新页面后生效`)
                 setUpdate((previous) => ({ ...previous, current: data.to, latest: data.to, hasUpdate: false }))
               } else {
-                setStatus(`升级失败：${data.message || '未知错误'}`)
+                notify('update', `升级失败：${data.message || '未知错误'}`, true)
               }
             } catch (error) {
-              setStatus(`升级失败：${error.message}`)
+              notify('update', `升级失败：${error.message}`, true)
             } finally {
               setBusy('')
             }
           }
 
           async function copyConfigJson() {
+            dismissNotices()
+            if (!configJson) {
+              notify('configCopy', `复制失败：尚未读到题库配置${configError ? `（${configError}）` : ''}`, true)
+              return
+            }
             try {
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(configJson)
-              } else {
-                throw new Error('浏览器不支持剪贴板')
-              }
-              setStatus('配置 JSON 已复制到剪贴板')
+              await copyText(configJson)
+              notify('configCopy', '复制成功！')
             } catch (error) {
-              setStatus(`复制失败：${error.message}（可以手动全选文本框内容）`)
+              notify('configCopy', `复制失败：${error.message}（可以手动全选文本框内容）`, true)
             }
           }
 
-          async function chooseDirectory(key, note) {
+          async function copyEmail() {
+            dismissNotices()
+            try {
+              await copyText(CONTACT_EMAIL)
+              notify('contact', '复制成功！')
+            } catch (error) {
+              notify('contact', `复制失败：${error.message}`, true)
+            }
+          }
+
+          async function chooseDirectory(key, note, slot) {
+            dismissNotices()
             setBusy(key)
             try {
               const dir = await pickDirectory()
-              if (dir) await save({ [key]: dir }, note ? `${note}：${dir}` : `已选择：${dir}`)
+              if (dir) await save({ [key]: dir }, note || '已选择目录', slot)
             } catch (error) {
-              setStatus(`选择目录失败：${error.message}`)
+              if (slot) notify(slot, `选择目录失败：${error.message}`, true)
+              else setStatus(`选择目录失败：${error.message}`)
             } finally {
               setBusy('')
             }
           }
 
           async function exportBank() {
+            dismissNotices()
             setBusy('export')
             try {
               const dir = await pickDirectory()
               if (!dir) return
               const data = await call(readBase(), '/bank/export', { dir })
-              setStatus(data.ok ? `已导出 ${data.count} 条到 ${data.file}` : data.msg)
+              if (data.ok) notify('bankIo', `导出成功！共 ${data.count} 条`)
+              else notify('bankIo', data.msg || '导出失败', true)
               await refresh()
             } catch (error) {
-              setStatus(`导出失败：${error.message}`)
+              notify('bankIo', `导出失败：${error.message}`, true)
             } finally {
               setBusy('')
             }
           }
 
           async function importBank(event) {
+            dismissNotices()
             const file = event.target.files && event.target.files[0]
             if (!file) return
             setBusy('import')
             try {
               const content = await file.text()
               const data = await call(readBase(), '/bank/import', { content })
-              setStatus(data.ok ? `导入 ${data.imported} 条，当前共 ${data.total} 条` : data.msg)
+              if (data.ok) notify('bankIo', `导入成功！已导入 ${data.imported} 条，当前共 ${data.total} 条`)
+              else notify('bankIo', data.msg || '导入失败', true)
               await refresh()
             } catch (error) {
-              setStatus(`导入失败：${error.message}`)
+              notify('bankIo', `导入失败：${error.message}`, true)
             } finally {
               setBusy('')
               event.target.value = ''
@@ -286,14 +403,27 @@ window.__ModuleLoader__.load({
           }
 
           async function clearBank() {
+            dismissNotices()
             if (typeof window.confirm === 'function' && !window.confirm('确定要清空题库文件吗？此操作不可撤销。')) return
             setBusy('clear')
             try {
               await call(readBase(), '/bank/clear', {})
-              setStatus('题库已清空')
+              notify('bankIo', '清空成功')
               await refresh()
             } catch (error) {
-              setStatus(`清空失败：${error.message}`)
+              notify('bankIo', `清空失败：${error.message}`, true)
+            } finally {
+              setBusy('')
+            }
+          }
+
+          async function refreshStats() {
+            dismissNotices()
+            setBusy('stats')
+            try {
+              const ok = await loadStats(true)
+              if (ok) notify('stats', '刷新成功！')
+              else notify('stats', '刷新失败', true)
             } finally {
               setBusy('')
             }
@@ -314,6 +444,7 @@ window.__ModuleLoader__.load({
                 h('button', {
                   style: button,
                   onClick: () => {
+                    dismissNotices()
                     writeBase(baseInput.trim() || DEFAULT_BASE)
                     setStatus('')
                     refresh().catch((error) => setStatus(`无法连接答题服务：${error.message}`))
@@ -341,6 +472,7 @@ window.__ModuleLoader__.load({
           return h('div', null,
             h('div', { style: { fontSize: 16, fontWeight: 600, marginBottom: 4 } }, `OCS 答题桥${update.current ? ` v${update.current}` : ''}`),
             h('div', { style: hint }, 'OCS 网课助手把题目发到本机接口，插件先用当前配置的模型作答，并把见过的题存进题库；下次同类题目直接查题库，不再消耗 token。'),
+            h('div', { style: { fontSize: 12, minHeight: 18, opacity: 0.8, marginBottom: 8 } }, busy ? '处理中…' : status),
 
             h(Section, { title: 'OCS 题库配置', subtitle: '把下面这段整段粘进 OCS 网课助手 v5.x 插件版的「题库配置」；端口或口令一改，这里会跟着变。' },
               h('textarea', {
@@ -362,6 +494,7 @@ window.__ModuleLoader__.load({
                 h('button', { style: button, onClick: copyConfigJson }, '一键复制'),
                 h('span', { style: { fontSize: 12, opacity: 0.7 } }, '口令会原样写进配置里（OCS 需要带着它请求）。'),
               ),
+              noticeLine('configCopy'),
             ),
 
             h(Section, { title: '版本与更新', subtitle: '从 npm 检查 dsh-ocs-bridge 的新版本，并可以直接在这里升级。' },
@@ -375,7 +508,7 @@ window.__ModuleLoader__.load({
                   onClick: applyUpdate,
                 }, busy === 'apply-update' ? '升级中…' : '一键升级'),
               ),
-              update.error ? h('div', { style: { fontSize: 12, opacity: 0.7, color: 'red' } }, `检查失败：${update.error}`) : null,
+              noticeLine('update'),
             ),
 
             h(Section, { title: '用量与余额', subtitle: '数字来自本插件自己的统计；花费由已安装的 cost-meter 计价。' },
@@ -384,9 +517,10 @@ window.__ModuleLoader__.load({
               statText('累计答题', `${Number(total.calls) || 0} 次`, `${tokens(total.tokens)} tokens（输入 ${tokens(total.input)} · 输出 ${tokens(total.output)}）`),
               statText('本对话花费', answerCost ? money(answerCost.costCny ?? answerCost.cost) : '—', answerCost ? `${Number(answerCost.calls) || 0} 次模型调用` : '需要 cost-meter 插件'),
               h(Row, null,
-                h('button', { style: button, disabled: busy !== '', onClick: () => loadStats(true) }, '刷新用量'),
+                h('button', { style: button, disabled: busy !== '', onClick: refreshStats }, busy === 'stats' ? '刷新中…' : '刷新用量'),
                 h('span', { style: { fontSize: 12, opacity: 0.7 } }, '每道题的 token 和费用也会写进下面的解题记录对话。'),
               ),
+              noticeLine('stats'),
             ),
 
             h(Section, { title: '题库', subtitle: '题库是 JSONL 文件，一行一道题，可以直接分享给别人导入。' },
@@ -395,30 +529,33 @@ window.__ModuleLoader__.load({
                   h('input', {
                     type: 'checkbox',
                     checked: Boolean(cfg.bankEnabled),
-                    onChange: (event) => save({ bankEnabled: event.target.checked }, event.target.checked ? '已开启题库优先匹配' : '已关闭题库优先匹配'),
+                    onChange: (event) => save({ bankEnabled: event.target.checked }, event.target.checked ? '已开启题库优先匹配' : '已关闭题库优先匹配', 'bankEnabled'),
                   }),
                   '优先查题库（命中即返回，不花 token）',
                 ),
               ),
+              noticeLine('bankEnabled'),
               h(Row, null,
                 h('label', { style: { fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 } },
                   h('input', {
                     type: 'checkbox',
                     checked: Boolean(cfg.bankSave),
-                    onChange: (event) => save({ bankSave: event.target.checked }, event.target.checked ? '已开启自动入库' : '已关闭自动入库'),
+                    onChange: (event) => save({ bankSave: event.target.checked }, event.target.checked ? '已开启自动入库' : '已关闭自动入库', 'bankSave'),
                   }),
                   '把 AI 答过的题存入题库',
                 ),
               ),
+              noticeLine('bankSave'),
               h(Row, null,
                 h('span', { style: label }, '题库目录'),
                 h('span', { style: { fontSize: 12, opacity: 0.75, flex: '1 1 260px', wordBreak: 'break-all' } }, info && info.bank ? info.bank.file : ''),
-                h('button', { style: button, disabled: busy !== '', onClick: () => chooseDirectory('bankDir', '题库目录已更新') }, '选择目录…'),
-                h('button', { style: button, disabled: busy !== '', onClick: () => save({ bankDir: '' }, '题库目录已恢复默认') }, '默认'),
+                h('button', { style: button, disabled: busy !== '', onClick: () => chooseDirectory('bankDir', '题库目录已更新', 'bankDir') }, '选择目录…'),
+                h('button', { style: button, disabled: busy !== '', onClick: () => save({ bankDir: '' }, '已恢复默认', 'bankDir') }, '默认'),
               ),
+              noticeLine('bankDir'),
               h(Row, null,
                 h('span', { style: label }, '导入题库'),
-                h('label', { style: { ...button, display: 'inline-block' } },
+                h('label', { style: { ...button, display: 'inline-block' }, onClick: dismissNotices },
                   busy === 'import' ? '导入中…' : '选择文件…',
                   h('input', {
                     type: 'file',
@@ -430,6 +567,7 @@ window.__ModuleLoader__.load({
                 h('button', { style: button, disabled: busy !== '', onClick: exportBank }, busy === 'export' ? '导出中…' : '导出到目录…'),
                 h('button', { style: button, disabled: busy !== '', onClick: clearBank }, '清空题库'),
               ),
+              noticeLine('bankIo'),
               h('div', { style: value }, `当前共 ${bankCount} 条`),
             ),
 
@@ -439,26 +577,33 @@ window.__ModuleLoader__.load({
                   h('input', {
                     type: 'checkbox',
                     checked: Boolean(cfg.recordEnabled),
-                    onChange: (event) => save({ recordEnabled: event.target.checked }, event.target.checked ? '已开启解题记录' : '已关闭解题记录'),
+                    onChange: (event) => save({ recordEnabled: event.target.checked }, event.target.checked ? '已开启解题记录' : '已关闭解题记录', 'recordEnabled'),
                   }),
                   '记录解题过程',
                 ),
               ),
+              noticeLine('recordEnabled'),
               h(Row, null,
                 h('span', { style: label }, '对话名称'),
                 h('input', {
                   style: input,
                   value: cfg.recordSessionName || '',
                   onChange: (event) => setCfg({ ...cfg, recordSessionName: event.target.value }),
-                  onBlur: () => save({ recordSessionName: cfg.recordSessionName }, '对话名称已保存'),
+                  onBlur: () => {
+                    if ((cfg.recordSessionName || '') !== (info.config.recordSessionName || '')) {
+                      save({ recordSessionName: cfg.recordSessionName || '' }, '对话名称已保存', 'recordName')
+                    }
+                  },
                 }),
               ),
+              noticeLine('recordName'),
               h(Row, null,
                 h('span', { style: label }, '记录目录'),
                 h('span', { style: { fontSize: 12, opacity: 0.75, flex: '1 1 260px', wordBreak: 'break-all' } }, record.dir || ''),
-                h('button', { style: button, disabled: busy !== '', onClick: () => chooseDirectory('recordDir', '记录目录已更新') }, '选择目录…'),
-                h('button', { style: button, disabled: busy !== '', onClick: () => save({ recordDir: '' }, '记录目录已恢复默认') }, '默认'),
+                h('button', { style: button, disabled: busy !== '', onClick: () => chooseDirectory('recordDir', '记录目录已更新', 'recordDir') }, '选择目录…'),
+                h('button', { style: button, disabled: busy !== '', onClick: () => save({ recordDir: '' }, '已恢复默认', 'recordDir') }, '默认'),
               ),
+              noticeLine('recordDir'),
               h('div', { style: value }, record.sessionId ? `当前对话：${record.sessionId}` : '还没有创建记录对话，下一道题会自动创建。'),
             ),
 
@@ -472,11 +617,12 @@ window.__ModuleLoader__.load({
                   onChange: (event) => setCfg({ ...cfg, port: Number(event.target.value) }),
                   onBlur: () => {
                     const port = Number(cfg.port)
-                    if (port && port !== info.config.port) save({ port }, `端口已改为 ${port}，请同步修改 OCS 的 url`)
+                    if (port && port !== info.config.port) save({ port }, `端口已改为 ${port}，请同步修改 OCS 的 url`, 'port')
                   },
                 }),
                 h('span', { style: { fontSize: 12, opacity: 0.7 } }, `接口：${readBase()}/tiku`),
               ),
+              noticeLine('port'),
               h(Row, null,
                 h('span', { style: label }, '访问口令'),
                 h('input', {
@@ -484,12 +630,21 @@ window.__ModuleLoader__.load({
                   value: cfg.token || '',
                   placeholder: '留空表示不校验',
                   onChange: (event) => setCfg({ ...cfg, token: event.target.value }),
-                  onBlur: () => save({ token: cfg.token }, '口令已保存'),
+                  onBlur: () => {
+                    if ((cfg.token || '') !== (info.config.token || '')) save({ token: cfg.token || '' }, '口令已保存', 'token')
+                  },
                 }),
               ),
+              noticeLine('token'),
             ),
 
-            h('div', { style: { fontSize: 12, minHeight: 18, opacity: 0.8 } }, busy ? '处理中…' : status),
+            h(Section, { title: '联系作者', subtitle: '如有遇到问题、或者想提供建议，欢迎向作者发送邮件' },
+              h(Row, null,
+                h('span', { style: { fontSize: 13, wordBreak: 'break-all', flex: '1 1 260px' } }, CONTACT_EMAIL),
+                h('button', { style: button, onClick: copyEmail }, '一键复制'),
+              ),
+              noticeLine('contact'),
+            ),
           )
         }
 
