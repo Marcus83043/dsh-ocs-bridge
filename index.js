@@ -173,6 +173,19 @@ export function apply(ctx, rawConfig = {}) {
     }
   }
 
+  /** Read a workspace's main directory across DSH 0.3 and 0.4 workspace layouts. */
+  function workspaceMainDirectory(registry, item) {
+    if (!item) return undefined
+    try {
+      const environments = registry && registry.environments
+      if (environments && typeof environments.mainDirectory === 'function' && item.defaultEnvironmentId) {
+        const directory = environments.mainDirectory(item.defaultEnvironmentId)
+        if (typeof directory === 'string' && directory) return directory
+      }
+    } catch {}
+    return typeof item.path === 'string' && item.path ? item.path : undefined
+  }
+
   /** The workspace the user is most likely working in: the most recently touched one. */
   function activeWorkspace() {
     try {
@@ -180,10 +193,11 @@ export function apply(ctx, rawConfig = {}) {
       const list = registry && typeof registry.list === 'function' ? registry.list() : []
       let best
       for (const item of list) {
-        if (!item || typeof item.path !== 'string' || !item.path) continue
-        if (!best || String(item.updatedAt || '') > String(best.updatedAt || '')) best = item
+        const directory = workspaceMainDirectory(registry, item)
+        if (!directory) continue
+        if (!best || String(item.updatedAt || '') > String(best.item.updatedAt || '')) best = { item, directory }
       }
-      if (best) return { path: best.path, id: best.id }
+      if (best) return { path: best.directory, id: best.item.id }
     } catch {}
     return undefined
   }
@@ -508,8 +522,10 @@ export function apply(ctx, rawConfig = {}) {
       try {
         const registry = ctx.get('workspaceRegistry')
         const list = registry && typeof registry.list === 'function' ? registry.list() : []
-        const match = list.find((item) => item && typeof item.path === 'string'
-          && path.resolve(item.path).toLowerCase() === cwd.toLowerCase())
+        const match = list.find((item) => {
+          const directory = workspaceMainDirectory(registry, item)
+          return directory && path.resolve(directory).toLowerCase() === cwd.toLowerCase()
+        })
         created = match
           ? await controller.create({ workspaceId: match.id })
           : await controller.create({ cwd })

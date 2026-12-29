@@ -13,7 +13,7 @@
 在 DSH 的 `插件 → 发现` 里搜 **`dsh-ocs-bridge`** 直接安装，详情页见
 <https://awesome-dsh-plugin.com/p/Marcus83043/dsh-ocs-bridge/>。
 
-兼容 DSH 0.2.x 与 0.3.x（`engines.dsh`：`>=0.2.0-rc.1 <0.4.0-0`）。
+兼容 DSH 0.2.x、0.3.x 与 0.4.x（`engines.dsh`：`>=0.2.0-rc.1 <0.5.0-0`）。
 
 ## 快速开始
 
